@@ -60,14 +60,14 @@ const routeMap: Record<Role, string> = {
   ADMIN: "/admin",
 };
 
-export default function Login() {
+export default function Login({ defaultMode = "login" }: { defaultMode?: "login" | "register" }) {
   const { setRole, setUserId, setToken } = useAuth();
   const navigate = useNavigate();
 
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
   const [userIdInput, setUserIdInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
-  const [tab, setTab] = useState<"login" | "register">("login");
+  const [tab, setTab] = useState<"login" | "register">(defaultMode);
   const [loading, setLoading] = useState(false);
   const [keys, setKeys] = useState<{ publicKey: string; privateKey: string } | null>(null);
   const [copied, setCopied] = useState<"public" | "private" | null>(null);

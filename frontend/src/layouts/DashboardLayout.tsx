@@ -32,11 +32,11 @@ interface NavItem {
 function getNavItems(role: Role | null): NavItem[] {
   const dashboardPath =
     role === "FARMER"
-      ? "/farmer"
+      ? "/farmer/dashboard"
       : role === "DISTRIBUTOR"
-        ? "/distributor"
+        ? "/distributor/dashboard"
         : role === "RETAILER"
-          ? "/retailer"
+          ? "/retailer/dashboard"
           : role === "ADMIN"
             ? "/admin"
             : "/";

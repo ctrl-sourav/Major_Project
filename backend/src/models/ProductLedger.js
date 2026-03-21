@@ -12,6 +12,9 @@ const ProductLedgerSchema = new mongoose.Schema({
     required: true
   },
 
+  transportInfo: String,
+  markSold: Boolean,
+
   basePrice: Number,
   currentPrice: Number,
 

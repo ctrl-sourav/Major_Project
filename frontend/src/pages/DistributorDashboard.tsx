@@ -1,51 +1,17 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import toast from "react-hot-toast";
-import api from "../services/api";
-import type { UpdateResponse } from "../types";
-import { Truck, MapPin, CheckCircle } from "lucide-react";
+import { Truck, MapPin } from "lucide-react";
 
 export default function DistributorDashboard() {
-  const [formData, setFormData] = useState({
-    productId: "",
-    transportInfo: "",
-    privateKey: "",
-  });
-  const [loading, setLoading] = useState(false);
-  const [lastUpdate, setLastUpdate] = useState<string | null>(null);
+  const [searchId, setSearchId] = useState("");
+  const navigate = useNavigate();
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!formData.productId.trim()) {
-      toast.error("Product ID is required");
-      return;
+    if (searchId.trim()) {
+      navigate(`/distributor/product/${searchId.trim()}`);
     }
-    if (!formData.transportInfo.trim()) {
-      toast.error("Transport details are required");
-      return;
-    }
-    if (!formData.privateKey.trim()) {
-      toast.error("Private key is required");
-      return;
-    }
-
-    setLoading(true);
-    setLastUpdate(null);
-
-    try {
-      const response = await api.post<UpdateResponse>("/distributor/update", formData);
-      setLastUpdate(response.data.entry.currentHash);
-      toast.success("Transport update signed and recorded on ledger!");
-      setFormData({ productId: "", transportInfo: "", privateKey: "" });
-    } catch {
-      // handled by interceptor
-    }
-    setLoading(false);
   };
 
   return (
@@ -91,19 +57,19 @@ export default function DistributorDashboard() {
             <div>
               <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Action</p>
               <p className="text-lg font-bold text-gray-900 dark:text-white">
-                Sign Transport Entry
+                Extend Timeline & Logistics Map
               </p>
             </div>
           </div>
         </motion.div>
       </div>
 
-      {/* Update Form */}
+      {/* Access Product Portal */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
-        className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm"
+        className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm max-w-xl"
       >
         <div className="px-6 py-5 border-b border-gray-200 dark:border-gray-800 flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
@@ -111,88 +77,36 @@ export default function DistributorDashboard() {
           </div>
           <div>
             <h2 className="font-semibold text-gray-900 dark:text-white">
-              Update Transport Details
+              Access Product
             </h2>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              Sign and add logistics information to the product ledger
+              Enter a tracking ID to view timeline and record transport details
             </p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSearch} className="p-6 space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
               Product ID
             </label>
             <input
               type="text"
-              name="productId"
-              value={formData.productId}
-              onChange={handleChange}
+              value={searchId}
+              onChange={(e) => setSearchId(e.target.value)}
               required
-              placeholder="Enter the product ID to update"
+              placeholder="e.g., PROD-001"
               className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-              Transport / Logistics Details
-            </label>
-            <textarea
-              name="transportInfo"
-              value={formData.transportInfo}
-              onChange={handleChange}
-              required
-              rows={3}
-              placeholder="e.g., Shipped via cold chain from Punjab warehouse to Delhi distribution center"
-              className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-              Private Key
-            </label>
-            <textarea
-              name="privateKey"
-              value={formData.privateKey}
-              onChange={handleChange}
-              required
-              rows={3}
-              placeholder="Paste your RSA private key (PEM format)"
-              className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition font-mono text-sm"
             />
           </div>
 
           <button
             type="submit"
-            disabled={loading}
-            className="w-full py-3 bg-blue-600 text-white rounded-xl font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-lg shadow-blue-600/25"
+            className="w-full py-3 bg-blue-600 text-white rounded-xl font-semibold hover:bg-blue-700 transition-colors shadow-lg shadow-blue-600/25"
           >
-            {loading ? "Signing & Updating..." : "Sign & Update Ledger"}
+            Find & Update Product
           </button>
         </form>
-
-        {/* Success */}
-        {lastUpdate && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="mx-6 mb-6 p-4 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl"
-          >
-            <div className="flex items-center gap-3 mb-2">
-              <CheckCircle className="w-5 h-5 text-emerald-600" />
-              <p className="font-semibold text-emerald-800 dark:text-emerald-300">
-                Update Recorded Successfully
-              </p>
-            </div>
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              Ledger Hash:{" "}
-              <span className="font-mono text-xs break-all">{lastUpdate}</span>
-            </p>
-          </motion.div>
-        )}
       </motion.div>
     </div>
   );

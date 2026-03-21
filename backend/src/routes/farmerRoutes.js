@@ -42,6 +42,12 @@ router.post("/add-product", async (req, res) => {
   try {
     const { productId, productName, origin, basePrice, privateKey } = req.body;
 
+    // Ensure the product ID is completely unique before beginning a new chain
+    const existing = await ProductLedger.findOne({ productId });
+    if (existing) {
+      return res.status(400).json({ error: "Product ID already exists in the ledger!" });
+    }
+
     const dataToHash = {
       productId,
       productName,

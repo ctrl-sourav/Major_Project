@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Link } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Html5Qrcode } from "html5-qrcode";
 import api from "../services/api";
@@ -57,7 +57,8 @@ function getRoleBadgeBg(role: string): string {
 }
 
 export default function ConsumerVerify() {
-  const [productId, setProductId] = useState("");
+  const { productId: urlProductId } = useParams<{ productId?: string }>();
+  const [productId, setProductId] = useState(urlProductId || "");
   const [data, setData] = useState<VerifyResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<"manual" | "scan">("manual");
@@ -84,6 +85,12 @@ export default function ConsumerVerify() {
     if (!productId.trim()) return;
     verifyProduct(productId.trim());
   };
+
+  useEffect(() => {
+    if (urlProductId) {
+      verifyProduct(urlProductId);
+    }
+  }, [urlProductId, verifyProduct]);
 
   const downloadPDF = async () => {
     setGeneratingPDF(true);

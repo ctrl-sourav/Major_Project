@@ -24,6 +24,7 @@ router.post("/update", async (req, res) => {
 
   const entry = await ProductLedger.create({
     productId,
+    transportInfo,
     ownerRole: "DISTRIBUTOR",
     previousHash: lastEntry.currentHash,
     currentHash: hash,
