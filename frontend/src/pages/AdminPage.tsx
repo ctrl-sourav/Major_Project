@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import api from "../services/api";
 import type { User, LedgerEntry } from "../types";
 import { Users, FileText, Shield, Key, Clock } from "lucide-react";
+import { BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, Cell } from "recharts";
 
 function getRoleBadge(role: string): string {
   const colors: Record<string, string> = {
@@ -38,6 +39,24 @@ export default function AdminPage() {
   }, []);
 
   const uniqueProducts = new Set(ledger.map((e) => e.productId)).size;
+
+  const usersByRole = users.reduce((acc, user) => {
+    acc[user.role] = (acc[user.role] || 0) + 1;
+    return acc;
+  }, {} as Record<string, number>);
+
+  const roleColors: Record<string, string> = {
+    FARMER: "#10b981",
+    DISTRIBUTOR: "#3b82f6",
+    RETAILER: "#a855f7",
+    ADMIN: "#f59e0b",
+  };
+
+  const chartData = Object.entries(usersByRole).map(([name, value]) => ({
+    name,
+    value,
+    color: roleColors[name] || "#6b7280",
+  }));
 
   return (
     <div className="space-y-8">
@@ -114,6 +133,42 @@ export default function AdminPage() {
         </motion.div>
       </div>
 
+      {/* Analytics Chart */}
+      {!loading && chartData.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.3 }}
+          className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6"
+        >
+          <h2 className="font-semibold text-gray-900 dark:text-white mb-6">User Distribution by Role</h2>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <XAxis dataKey="name" stroke="#6b7280" fontSize={12} tickLine={false} axisLine={false} />
+                <YAxis stroke="#6b7280" fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
+                <RechartsTooltip
+                  cursor={{ fill: "rgba(107, 114, 128, 0.1)" }}
+                  contentStyle={{
+                    backgroundColor: "rgba(17, 24, 39, 0.9)",
+                    borderColor: "rgba(55, 65, 81, 1)",
+                    borderRadius: "0.75rem",
+                    color: "#fff",
+                    boxShadow: "0 10px 15px -3px rgba(0, 0, 0, 0.1)",
+                  }}
+                  itemStyle={{ color: "#fff", fontWeight: 500 }}
+                />
+                <Bar dataKey="value" radius={[6, 6, 0, 0]}>
+                  {chartData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.color} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </motion.div>
+      )}
+
       {/* Tab Toggle */}
       <div className="flex bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-1.5 w-fit shadow-sm">
         <button
@@ -179,14 +234,14 @@ export default function AdminPage() {
                 </thead>
                 <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
                   {loading ? (
-                    <tr>
-                      <td
-                        colSpan={4}
-                        className="px-6 py-12 text-center text-gray-500 dark:text-gray-400"
-                      >
-                        Loading users...
-                      </td>
-                    </tr>
+                    Array.from({ length: 4 }).map((_, i) => (
+                      <tr key={i} className="animate-pulse">
+                        <td className="px-6 py-4"><div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-24"></div></td>
+                        <td className="px-6 py-4"><div className="h-6 bg-gray-100 dark:bg-gray-800 rounded-full w-20"></div></td>
+                        <td className="px-6 py-4"><div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-48"></div></td>
+                        <td className="px-6 py-4"><div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-24"></div></td>
+                      </tr>
+                    ))
                   ) : users.length === 0 ? (
                     <tr>
                       <td
@@ -263,14 +318,15 @@ export default function AdminPage() {
                 </thead>
                 <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
                   {loading ? (
-                    <tr>
-                      <td
-                        colSpan={5}
-                        className="px-6 py-12 text-center text-gray-500 dark:text-gray-400"
-                      >
-                        Loading ledger entries...
-                      </td>
-                    </tr>
+                    Array.from({ length: 5 }).map((_, i) => (
+                      <tr key={i} className="animate-pulse">
+                        <td className="px-6 py-4"><div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-24"></div></td>
+                        <td className="px-6 py-4"><div className="h-6 bg-gray-100 dark:bg-gray-800 rounded-full w-20"></div></td>
+                        <td className="px-6 py-4"><div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-32"></div></td>
+                        <td className="px-6 py-4"><div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-32"></div></td>
+                        <td className="px-6 py-4"><div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-32"></div></td>
+                      </tr>
+                    ))
                   ) : ledger.length === 0 ? (
                     <tr>
                       <td

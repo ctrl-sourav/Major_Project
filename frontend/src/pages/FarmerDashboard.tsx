@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import api from "../services/api";
 import type { AddProductResponse, ProductSummary } from "../types";
 import { Package, TrendingUp, ShoppingCart, Plus, QrCode } from "lucide-react";
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, Legend } from "recharts";
 
 export default function FarmerDashboard() {
   const [formData, setFormData] = useState({
@@ -33,8 +34,15 @@ export default function FarmerDashboard() {
   }, []);
 
   const totalProducts = products.length;
-  const activeProducts = products.filter((p) => p.lastOwner !== "RETAILER").length;
   const atRetail = products.filter((p) => p.lastOwner === "RETAILER").length;
+  const inTransit = products.filter((p) => p.lastOwner === "DISTRIBUTOR").length;
+  const atOrigin = products.length - atRetail - inTransit;
+
+  const chartData = [
+    { name: "At Origin", value: atOrigin, color: "#10b981" },
+    { name: "In Transit", value: inTransit, color: "#3b82f6" },
+    { name: "At Retail", value: atRetail, color: "#a855f7" },
+  ].filter((d) => d.value > 0);
 
   const stats = [
     {
@@ -46,7 +54,7 @@ export default function FarmerDashboard() {
     },
     {
       label: "Active / In Transit",
-      value: activeProducts,
+      value: inTransit,
       icon: TrendingUp,
       color: "text-emerald-600 dark:text-emerald-400",
       bg: "bg-emerald-50 dark:bg-emerald-900/20",
@@ -130,6 +138,48 @@ export default function FarmerDashboard() {
         ))}
       </div>
 
+      {/* Analytics Chart */}
+      {!productsLoading && products.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2 }}
+          className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6"
+        >
+          <h2 className="font-semibold text-gray-900 dark:text-white mb-6">Product Distribution</h2>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={chartData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={60}
+                  outerRadius={80}
+                  paddingAngle={5}
+                  dataKey="value"
+                >
+                  {chartData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.color} />
+                  ))}
+                </Pie>
+                <RechartsTooltip
+                  contentStyle={{
+                    backgroundColor: "rgba(17, 24, 39, 0.9)",
+                    borderColor: "rgba(55, 65, 81, 1)",
+                    borderRadius: "0.75rem",
+                    color: "#fff",
+                    boxShadow: "0 10px 15px -3px rgba(0, 0, 0, 0.1)",
+                  }}
+                  itemStyle={{ color: "#fff", fontWeight: 500 }}
+                />
+                <Legend iconType="circle" />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </motion.div>
+      )}
+
       {/* Add Product Form */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -144,7 +194,7 @@ export default function FarmerDashboard() {
           <div>
             <h2 className="font-semibold text-gray-900 dark:text-white">Add New Product</h2>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              Register a product on the supply chain ledger
+              Register a product on the AgriTrace ledger
             </p>
           </div>
         </div>
@@ -303,11 +353,16 @@ export default function FarmerDashboard() {
             </thead>
             <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
               {productsLoading ? (
-                <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
-                    Loading products...
-                  </td>
-                </tr>
+                Array.from({ length: 4 }).map((_, i) => (
+                  <tr key={i} className="animate-pulse">
+                    <td className="px-6 py-4"><div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-24"></div></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-32"></div></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-20"></div></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-16"></div></td>
+                    <td className="px-6 py-4"><div className="h-6 bg-gray-100 dark:bg-gray-800 rounded-full w-20"></div></td>
+                    <td className="px-6 py-4"><div className="h-6 bg-gray-100 dark:bg-gray-800 rounded-full w-24"></div></td>
+                  </tr>
+                ))
               ) : products.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">

@@ -99,7 +99,7 @@ export default function DashboardLayout({ children }: Props) {
         </div>
         <div>
           <h1 className="font-bold text-gray-900 dark:text-white text-lg leading-tight">
-            SupplyChain
+            AgriTrace
           </h1>
           <p className="text-xs text-gray-500 dark:text-gray-400">XR Platform</p>
         </div>
@@ -216,7 +216,7 @@ export default function DashboardLayout({ children }: Props) {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <motion.div
             key={location.pathname}
             initial={{ opacity: 0, y: 12 }}

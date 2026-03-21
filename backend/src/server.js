@@ -14,12 +14,15 @@ const retailerRoutes = require("./routes/retailerRoutes");
 const verifyRoutes = require("./routes/verifyRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 
+const { authMiddleware, roleMiddleware } = require("./middleware/authMiddleware");
+
 app.use("/api/users", userRoutes);
-app.use("/api/farmer", farmerRoutes);
-app.use("/api/distributor", distributorRoutes);
-app.use("/api/retailer", retailerRoutes);
 app.use("/api/verify", verifyRoutes);
-app.use("/api/admin", adminRoutes);
+
+app.use("/api/farmer", authMiddleware, roleMiddleware(["FARMER"]), farmerRoutes);
+app.use("/api/distributor", authMiddleware, roleMiddleware(["DISTRIBUTOR"]), distributorRoutes);
+app.use("/api/retailer", authMiddleware, roleMiddleware(["RETAILER"]), retailerRoutes);
+app.use("/api/admin", authMiddleware, roleMiddleware(["ADMIN"]), adminRoutes);
 
 mongoose
   .connect(process.env.MONGO_URI)

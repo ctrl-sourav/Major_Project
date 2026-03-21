@@ -5,9 +5,11 @@ import type { Role } from "../types";
 interface AuthContextType {
   role: Role | null;
   userId: string | null;
+  token: string | null;
   darkMode: boolean;
   setRole: (role: Role | null) => void;
   setUserId: (userId: string | null) => void;
+  setToken: (token: string | null) => void;
   toggleDarkMode: () => void;
   logout: () => void;
 }
@@ -33,6 +35,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return localStorage.getItem("userId");
   });
 
+  const [token, setTokenState] = useState<string | null>(() => {
+    return localStorage.getItem("token");
+  });
+
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     return localStorage.getItem("darkMode") === "true";
   });
@@ -54,16 +60,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     else localStorage.removeItem("userId");
   };
 
+  const setToken = (t: string | null) => {
+    setTokenState(t);
+    if (t) localStorage.setItem("token", t);
+    else localStorage.removeItem("token");
+  };
+
   const toggleDarkMode = () => setDarkMode((prev) => !prev);
 
   const logout = () => {
     setRole(null);
     setUserId(null);
+    setToken(null);
   };
 
   return (
     <AuthContext.Provider
-      value={{ role, userId, darkMode, setRole, setUserId, toggleDarkMode, logout }}
+      value={{ role, userId, token, darkMode, setRole, setUserId, setToken, toggleDarkMode, logout }}
     >
       {children}
     </AuthContext.Provider>
