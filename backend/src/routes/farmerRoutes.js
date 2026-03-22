@@ -1,8 +1,9 @@
 const QRCode = require("qrcode");
 const express = require("express");
 const ProductLedger = require("../models/ProductLedger");
+const User = require("../models/User");
 const generateHash = require("../crypto/hash");
-const { signHash } = require("../crypto/signature");
+const { signHash, verifySignature } = require("../crypto/signature");
 
 const router = express.Router();
 
@@ -17,6 +18,7 @@ router.get("/products", async (req, res) => {
           productId: entry.productId,
           productName: entry.productName || "N/A",
           origin: entry.origin || "N/A",
+          quantity: entry.quantity ?? 1,
           basePrice: entry.basePrice || 0,
           currentPrice: entry.currentPrice || null,
           lastOwner: entry.ownerRole,
@@ -40,19 +42,43 @@ router.get("/products", async (req, res) => {
 
 router.post("/add-product", async (req, res) => {
   try {
-    const { productId, productName, origin, basePrice, privateKey } = req.body;
+    const { productName, origin, quantity, basePrice, privateKey } = req.body;
+    const authenticatedUser = await User.findOne({ userId: req.user.userId });
 
-    // Ensure the product ID is completely unique before beginning a new chain
-    const existing = await ProductLedger.findOne({ productId });
-    if (existing) {
-      return res.status(400).json({ error: "Product ID already exists in the ledger!" });
+    if (!authenticatedUser) {
+      return res.status(401).json({ error: "Authenticated user not found" });
     }
+
+    const normalizedQuantity = Number(quantity);
+    const normalizedBasePrice = Number(basePrice);
+
+    if (!Number.isFinite(normalizedQuantity) || normalizedQuantity <= 0) {
+      return res.status(400).json({ error: "Quantity must be a positive number" });
+    }
+
+    if (!Number.isFinite(normalizedBasePrice) || normalizedBasePrice <= 0) {
+      return res.status(400).json({ error: "Base price must be a positive number" });
+    }
+
+    const entry = new ProductLedger({
+      productName,
+      origin,
+      quantity: normalizedQuantity,
+      basePrice: normalizedBasePrice,
+      signerUserId: authenticatedUser.userId,
+      ownerRole: "FARMER",
+      previousHash: "GENESIS"
+    });
+
+    const productId = entry.productId || entry._id.toString();
+    entry.productId = productId;
 
     const dataToHash = {
       productId,
       productName,
       origin,
-      basePrice,
+      quantity: normalizedQuantity,
+      basePrice: normalizedBasePrice,
       ownerRole: "FARMER",
       previousHash: "GENESIS",
     };
@@ -60,18 +86,16 @@ router.post("/add-product", async (req, res) => {
     const hash = generateHash(dataToHash);
     const signature = signHash(hash, privateKey);
 
-    const entry = await ProductLedger.create({
-      productId,
-      productName,
-      origin,
-      basePrice,
-      ownerRole: "FARMER",
-      previousHash: "GENESIS",
-      currentHash: hash,
-      digitalSignature: signature,
-    });
+    if (!verifySignature(hash, signature, authenticatedUser.publicKey)) {
+      return res.status(400).json({ error: "Provided private key does not match authenticated user" });
+    }
 
-    const qrData = `PRODUCT_ID:${productId}`;
+    entry.currentHash = hash;
+    entry.digitalSignature = signature;
+
+    await entry.save();
+
+    const qrData = productId;
     const qrCode = await QRCode.toDataURL(qrData);
 
     res.json({ message: "Product added", entry, qrCode });

@@ -17,6 +17,10 @@ function signHash(hash, privateKeyPem) {
 }
 
 function verifySignature(hash, signature, publicKeyPem) {
+  if (!publicKeyPem) {
+    return false;
+  }
+
   const publicKey = crypto.createPublicKey({
     key: publicKeyPem,
     format: "pem"

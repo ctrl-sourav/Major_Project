@@ -1,17 +1,23 @@
 const express = require("express");
 const ProductLedger = require("../models/ProductLedger");
+const User = require("../models/User");
 const generateHash = require("../crypto/hash");
-const { signHash } = require("../crypto/signature");
+const { signHash, verifySignature } = require("../crypto/signature");
 
 const router = express.Router();
 
 router.post("/update-price", async (req, res) => {
   try {
     const { productId, currentPrice, markSold, privateKey } = req.body;
+    const authenticatedUser = await User.findOne({ userId: req.user.userId });
+
+    if (!authenticatedUser) {
+      return res.status(401).json({ message: "Authenticated user not found" });
+    }
 
     // Get latest ledger entry
     const lastEntry = await ProductLedger.findOne({ productId })
-      .sort({ createdAt: -1 });
+      .sort({ timestamp: -1 });
 
     if (!lastEntry) {
       return res.status(404).json({ message: "Product not found" });
@@ -29,10 +35,15 @@ router.post("/update-price", async (req, res) => {
 
     const signature = signHash(newHash, privateKey);
 
+    if (!verifySignature(newHash, signature, authenticatedUser.publicKey)) {
+      return res.status(400).json({ message: "Provided private key does not match authenticated user" });
+    }
+
     const newEntry = await ProductLedger.create({
       productId,
       currentPrice,
       markSold,
+      signerUserId: authenticatedUser.userId,
       ownerRole: "RETAILER",
       previousHash: lastEntry.currentHash,
       currentHash: newHash,

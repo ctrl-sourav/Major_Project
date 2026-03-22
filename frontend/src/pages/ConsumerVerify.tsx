@@ -2,8 +2,9 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Html5Qrcode } from "html5-qrcode";
-import api from "../services/api";
-import type { VerifyResponse, LedgerEntry } from "../types";
+import html2canvas from "html2canvas";
+import jsPDF from "jspdf";
+import { MapContainer, TileLayer, Marker, Popup, Polyline } from "react-leaflet";
 import {
   Shield,
   Search,
@@ -17,42 +18,39 @@ import {
   Download,
   Map as MapIcon,
 } from "lucide-react";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
-import { MapContainer, TileLayer, Marker, Popup, Polyline } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
-import L from "leaflet";
-
-// Fix React-Leaflet icon issues
-delete (L.Icon.Default.prototype as any)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
-  iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
-  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
-});
+import api from "../services/api";
+import type { VerifyResponse, LedgerEntry } from "../types";
 
 const roleCoords: Record<string, [number, number]> = {
-  FARMER: [30.9009, 75.8572],     // Ludhiana, Punjab
-  DISTRIBUTOR: [28.7041, 77.1025], // Delhi
-  RETAILER: [19.076, 72.8777],     // Mumbai
-  ADMIN: [20.5937, 78.9629],       // Center
+  FARMER: [30.9009, 75.8572],
+  DISTRIBUTOR: [28.7041, 77.1025],
+  RETAILER: [19.076, 72.8777],
+  ADMIN: [20.5937, 78.9629],
 };
 
 function getRoleColor(role: string): string {
   switch (role) {
-    case "FARMER": return "border-l-emerald-500 bg-emerald-50 dark:bg-emerald-900/20";
-    case "DISTRIBUTOR": return "border-l-blue-500 bg-blue-50 dark:bg-blue-900/20";
-    case "RETAILER": return "border-l-purple-500 bg-purple-50 dark:bg-purple-900/20";
-    default: return "border-l-gray-500 bg-gray-50 dark:bg-gray-900/20";
+    case "FARMER":
+      return "border-l-emerald-500 bg-emerald-50 dark:bg-emerald-900/20";
+    case "DISTRIBUTOR":
+      return "border-l-blue-500 bg-blue-50 dark:bg-blue-900/20";
+    case "RETAILER":
+      return "border-l-purple-500 bg-purple-50 dark:bg-purple-900/20";
+    default:
+      return "border-l-gray-500 bg-gray-50 dark:bg-gray-900/20";
   }
 }
 
 function getRoleBadgeBg(role: string): string {
   switch (role) {
-    case "FARMER": return "bg-emerald-600";
-    case "DISTRIBUTOR": return "bg-blue-600";
-    case "RETAILER": return "bg-purple-600";
-    default: return "bg-gray-600";
+    case "FARMER":
+      return "bg-emerald-600";
+    case "DISTRIBUTOR":
+      return "bg-blue-600";
+    case "RETAILER":
+      return "bg-purple-600";
+    default:
+      return "bg-gray-600";
   }
 }
 
@@ -65,7 +63,7 @@ export default function ConsumerVerify() {
   const [scannerActive, setScannerActive] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [generatingPDF, setGeneratingPDF] = useState(false);
-  
+
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const mountedRef = useRef(true);
 
@@ -76,20 +74,24 @@ export default function ConsumerVerify() {
       const response = await api.get<VerifyResponse>(`/verify/${id}`);
       setData(response.data);
     } catch {
-      // handled by API interceptor
+      // handled by interceptor
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, []);
 
   const handleVerify = () => {
     if (!productId.trim()) return;
-    verifyProduct(productId.trim());
+    void verifyProduct(productId.trim());
   };
 
   useEffect(() => {
-    if (urlProductId) {
-      verifyProduct(urlProductId);
+    if (!urlProductId) {
+      return;
     }
+
+    setProductId(urlProductId);
+    void verifyProduct(urlProductId);
   }, [urlProductId, verifyProduct]);
 
   const downloadPDF = async () => {
@@ -106,13 +108,14 @@ export default function ConsumerVerify() {
       const pdf = new jsPDF("p", "mm", "a4");
       const pdfWidth = pdf.internal.pageSize.getWidth();
       const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-      
+
       pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
       pdf.save(`AgriTrace_Certificate_${productId}.pdf`);
-    } catch (err) {
-      console.error("Failed to generate PDF", err);
+    } catch (error) {
+      console.error("Failed to generate PDF", error);
+    } finally {
+      setGeneratingPDF(false);
     }
-    setGeneratingPDF(false);
   };
 
   const stopScanner = useCallback(async () => {
@@ -149,14 +152,14 @@ export default function ConsumerVerify() {
           const parts = decodedText.split(":");
           const scannedId = parts.length > 1 ? parts[1] : decodedText;
 
-          scanner.stop().then(() => {
-             scannerRef.current = null;
-             if (mountedRef.current) {
-                setProductId(scannedId);
-                setScannerActive(false);
-                setMode("manual");
-                verifyProduct(scannedId);
-             }
+          void scanner.stop().then(() => {
+            scannerRef.current = null;
+            if (mountedRef.current) {
+              setProductId(scannedId);
+              setScannerActive(false);
+              setMode("manual");
+              void verifyProduct(scannedId);
+            }
           });
         },
         () => {}
@@ -165,9 +168,9 @@ export default function ConsumerVerify() {
       if (mountedRef.current) {
         setScannerActive(true);
       }
-    } catch (err) {
+    } catch (error) {
       if (mountedRef.current) {
-        const message = err instanceof Error ? err.message : "Camera access denied";
+        const message = error instanceof Error ? error.message : "Camera access denied";
         setScanError(message);
         setScannerActive(false);
       }
@@ -176,24 +179,28 @@ export default function ConsumerVerify() {
 
   useEffect(() => {
     mountedRef.current = true;
-    if (mode === "scan") {
-      const timer = setTimeout(() => {
-        if (mountedRef.current) startScanner();
-      }, 300);
+
+    if (mode !== "scan") {
+      void stopScanner();
       return () => {
-        clearTimeout(timer);
         mountedRef.current = false;
-        stopScanner();
       };
     }
+
+    const timer = window.setTimeout(() => {
+      if (mountedRef.current) {
+        void startScanner();
+      }
+    }, 300);
+
     return () => {
+      window.clearTimeout(timer);
       mountedRef.current = false;
-      stopScanner();
+      void stopScanner();
     };
   }, [mode, startScanner, stopScanner]);
 
-  // Map Setup
-  const routePoints = data?.history?.map(h => roleCoords[h.ownerRole] || roleCoords["ADMIN"]) || [];
+  const routePoints = data?.history.map((entry) => roleCoords[entry.ownerRole] || roleCoords.ADMIN) || [];
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
@@ -224,14 +231,17 @@ export default function ConsumerVerify() {
             Product Authentication Portal
           </h2>
           <p className="text-gray-500 dark:text-gray-400 mt-2 max-w-xl mx-auto font-medium">
-            Verify the authenticity and geographically trace the complete journey of your product.
+            Verify the authenticity and trace the complete journey of your product.
           </p>
         </motion.div>
 
         <div className="flex justify-center mb-8">
           <div className="flex bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-1.5 shadow-sm">
             <button
-              onClick={() => { setMode("manual"); setData(null); }}
+              onClick={() => {
+                setMode("manual");
+                setData(null);
+              }}
               className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all ${
                 mode === "manual" ? "bg-blue-600 text-white shadow-md shadow-blue-500/20" : "text-gray-500 hover:text-gray-700"
               }`}
@@ -239,7 +249,10 @@ export default function ConsumerVerify() {
               <Search className="w-4 h-4" /> Enter Product ID
             </button>
             <button
-              onClick={() => { setMode("scan"); setData(null); }}
+              onClick={() => {
+                setMode("scan");
+                setData(null);
+              }}
               className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all ${
                 mode === "scan" ? "bg-blue-600 text-white shadow-md shadow-blue-500/20" : "text-gray-500 hover:text-gray-700"
               }`}
@@ -276,11 +289,17 @@ export default function ConsumerVerify() {
             <div className="text-center mb-4">
               <div className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 dark:text-gray-400">
                 {scannerActive ? (
-                  <><Camera className="w-4 h-4 text-emerald-500" /> Camera active — point at QR</>
+                  <>
+                    <Camera className="w-4 h-4 text-emerald-500" /> Camera active - point at QR
+                  </>
                 ) : scanError ? (
-                  <><CameraOff className="w-4 h-4 text-red-500" /> {scanError}</>
+                  <>
+                    <CameraOff className="w-4 h-4 text-red-500" /> {scanError}
+                  </>
                 ) : (
-                  <><Camera className="w-4 h-4 animate-pulse" /> Initializing camera...</>
+                  <>
+                    <Camera className="w-4 h-4 animate-pulse" /> Initializing camera...
+                  </>
                 )}
               </div>
             </div>
@@ -288,7 +307,7 @@ export default function ConsumerVerify() {
             {scanError && (
               <div className="text-center mt-4">
                 <button
-                  onClick={startScanner}
+                  onClick={() => void startScanner()}
                   className="px-6 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold shadow-md hover:bg-blue-700 transition-colors"
                 >
                   Retry Camera
@@ -298,7 +317,6 @@ export default function ConsumerVerify() {
           </div>
         </div>
 
-        {/* Loading Skeleton */}
         {loading && (
           <div className="space-y-6">
             <div className="h-32 bg-gray-200 dark:bg-gray-800 rounded-2xl animate-pulse"></div>
@@ -309,23 +327,20 @@ export default function ConsumerVerify() {
         <AnimatePresence>
           {data && !loading && (
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
-              
-              {/* Toolbar */}
               {data.verified && (
-                 <div className="flex justify-end">
-                   <button
-                     onClick={downloadPDF}
-                     disabled={generatingPDF}
-                     className="inline-flex items-center gap-2 px-5 py-2.5 bg-gray-900 hover:bg-black dark:bg-white dark:hover:bg-gray-100 text-white dark:text-gray-900 font-bold text-sm rounded-xl shadow-lg transition-transform hover:-translate-y-0.5 disabled:opacity-50"
-                   >
-                     <Download className="w-4 h-4" />
-                     {generatingPDF ? "Generating PDF..." : "Download Audit Certificate"}
-                   </button>
-                 </div>
+                <div className="flex justify-end">
+                  <button
+                    onClick={downloadPDF}
+                    disabled={generatingPDF}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-gray-900 hover:bg-black dark:bg-white dark:hover:bg-gray-100 text-white dark:text-gray-900 font-bold text-sm rounded-xl shadow-lg transition-transform hover:-translate-y-0.5 disabled:opacity-50"
+                  >
+                    <Download className="w-4 h-4" />
+                    {generatingPDF ? "Generating PDF..." : "Download Audit Certificate"}
+                  </button>
+                </div>
               )}
 
               <div id="certificate-content" className="space-y-6 bg-gray-50 dark:bg-gray-950 p-4 sm:p-2 rounded-2xl">
-                {/* Result Badge */}
                 <div
                   className={`rounded-2xl p-6 border-2 shadow-sm ${
                     data.verified
@@ -352,107 +367,94 @@ export default function ConsumerVerify() {
                   </div>
                 </div>
 
-                {data.history && data.history.length > 0 && (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
-                    
-                    {/* Timeline Data */}
-                    <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6">
-                      <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-6 tracking-tight flex items-center gap-2">
-                        <Shield className="w-5 h-5 text-blue-500" />
-                        Cryptographic Audit Trail
-                      </h3>
-                      <div className="space-y-5">
-                        {data.history.map((entry: LedgerEntry, index: number) => (
-                          <div key={entry._id || index}>
-                            <div className={`p-4 rounded-xl border border-gray-100 dark:border-gray-800 ${getRoleColor(entry.ownerRole)} shadow-sm relative overflow-hidden`}>
-                              
-                              <div className="flex items-center gap-3 mb-3">
-                                <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold ${getRoleBadgeBg(entry.ownerRole)} shadow-md`}>
-                                  {index + 1}
-                                </div>
-                                <div>
-                                  <h4 className="font-bold text-gray-900 dark:text-white text-sm">
-                                    {entry.ownerRole}
-                                  </h4>
-                                  <p className="text-xs font-medium text-gray-500">
-                                    {new Date(entry.timestamp).toLocaleString()}
-                                  </p>
-                                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
+                  <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6">
+                    <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-6 tracking-tight flex items-center gap-2">
+                      <Shield className="w-5 h-5 text-blue-500" />
+                      Cryptographic Audit Trail
+                    </h3>
+                    <div className="space-y-5">
+                      {data.history.map((entry: LedgerEntry, index: number) => (
+                        <div key={entry._id || index}>
+                          <div className={`p-4 rounded-xl border border-gray-100 dark:border-gray-800 ${getRoleColor(entry.ownerRole)} shadow-sm relative overflow-hidden`}>
+                            <div className="flex items-center gap-3 mb-3">
+                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold ${getRoleBadgeBg(entry.ownerRole)} shadow-md`}>
+                                {index + 1}
                               </div>
-                              
-                              <div className="space-y-1 ml-11">
-                                {entry.origin && (
-                                  <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Origin: {entry.origin}</p>
-                                )}
-                                {entry.currentPrice ? (
-                                  <p className="text-sm font-bold text-purple-600 dark:text-purple-400">Retail Price: &#8377;{entry.currentPrice}</p>
-                                ) : null}
-                                <div className="mt-2 bg-white/50 dark:bg-black/20 p-2 rounded-lg border border-gray-200 dark:border-gray-700">
-                                  <p className="text-[10px] uppercase font-bold text-gray-500 mb-0.5">SHA-256 Block Hash</p>
-                                  <p className="text-[11px] font-mono text-gray-700 dark:text-gray-300 break-all leading-tight tracking-tighter">
-                                    {entry.currentHash}
-                                  </p>
-                                </div>
+                              <div>
+                                <h4 className="font-bold text-gray-900 dark:text-white text-sm">
+                                  {entry.ownerRole}
+                                </h4>
+                                <p className="text-xs font-medium text-gray-500">
+                                  {new Date(entry.timestamp).toLocaleString()}
+                                </p>
                               </div>
                             </div>
-                            {index < data.history!.length - 1 && (
-                              <div className="flex justify-center -my-2 relative z-10">
-                                <div className="bg-white dark:bg-gray-900 p-1 rounded-full border border-gray-200 dark:border-gray-800 shadow-sm">
-                                  <ArrowDown className="w-4 h-4 text-gray-400" />
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
 
-                    {/* Geographical Map Component */}
-                    <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden h-full min-h-[400px] flex flex-col">
-                       <div className="p-5 border-b border-gray-200 dark:border-gray-800 shrink-0">
-                         <h3 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight flex items-center gap-2">
-                           <MapIcon className="w-5 h-5 text-emerald-500" />
-                           Supply Chain Route Map
-                         </h3>
-                       </div>
-                       <div className="flex-1 w-full bg-gray-100 dark:bg-gray-800 relative z-0">
-                         {routePoints.length > 0 && (
-                           <MapContainer 
-                             center={routePoints[0]} 
-                             zoom={4.5} 
-                             scrollWheelZoom={false} 
-                             className="w-full h-full min-h-[400px]"
-                           >
-                             <TileLayer
-                               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>'
-                               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                             />
-                             {data.history.map((entry, idx) => {
-                               const pos = roleCoords[entry.ownerRole] || roleCoords["ADMIN"];
-                               return (
-                                 <Marker position={pos} key={`marker-${idx}`}>
-                                   <Popup>
-                                     <div className="text-center font-sans tracking-tight">
-                                       <strong>{entry.ownerRole}</strong>
-                                       {entry.origin && <p className="text-xs text-gray-600 mt-1">{entry.origin}</p>}
-                                       <p className="text-xs text-gray-500 mt-1">{new Date(entry.timestamp).toLocaleDateString()}</p>
-                                     </div>
-                                   </Popup>
-                                 </Marker>
-                               );
-                             })}
-                             {routePoints.length > 1 && (
-                               <Polyline 
-                                 positions={routePoints} 
-                                 pathOptions={{ color: '#3b82f6', weight: 3, dashArray: '5, 10' }} 
-                               />
-                             )}
-                           </MapContainer>
-                         )}
-                       </div>
+                            <div className="space-y-1 ml-11">
+                              {entry.productName && <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Product: {entry.productName}</p>}
+                              {entry.origin && <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Origin: {entry.origin}</p>}
+                              {entry.transportInfo && <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Transport: {entry.transportInfo}</p>}
+                              {entry.currentPrice != null && <p className="text-sm font-bold text-purple-600 dark:text-purple-400">Retail Price: ₹{entry.currentPrice}</p>}
+                              {entry.markSold != null && <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Marked Sold: {entry.markSold ? "Yes" : "No"}</p>}
+                              {entry.signerUserId && <p className="text-xs text-gray-500">Signed by: {entry.signerUserId}</p>}
+                              <div className="mt-2 bg-white/50 dark:bg-black/20 p-2 rounded-lg border border-gray-200 dark:border-gray-700">
+                                <p className="text-[10px] uppercase font-bold text-gray-500 mb-0.5">SHA-256 Block Hash</p>
+                                <p className="text-[11px] font-mono text-gray-700 dark:text-gray-300 break-all leading-tight tracking-tighter">
+                                  {entry.currentHash}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                          {index < data.history.length - 1 && (
+                            <div className="flex justify-center -my-2 relative z-10">
+                              <div className="bg-white dark:bg-gray-900 p-1 rounded-full border border-gray-200 dark:border-gray-800 shadow-sm">
+                                <ArrowDown className="w-4 h-4 text-gray-400" />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
                     </div>
                   </div>
-                )}
+
+                  <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden h-full min-h-[400px] flex flex-col">
+                    <div className="p-5 border-b border-gray-200 dark:border-gray-800 shrink-0">
+                      <h3 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight flex items-center gap-2">
+                        <MapIcon className="w-5 h-5 text-emerald-500" />
+                        Supply Chain Route Map
+                      </h3>
+                    </div>
+                    <div className="flex-1 w-full bg-gray-100 dark:bg-gray-800 relative z-0">
+                      {routePoints.length > 0 && (
+                        <MapContainer center={routePoints[0]} zoom={4.5} scrollWheelZoom={false} className="w-full h-full min-h-[400px]">
+                          <TileLayer
+                            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>'
+                            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                          />
+                          {data.history.map((entry, index) => {
+                            const position = roleCoords[entry.ownerRole] || roleCoords.ADMIN;
+                            return (
+                              <Marker position={position} key={`marker-${index}`}>
+                                <Popup>
+                                  <div className="text-center font-sans tracking-tight">
+                                    <strong>{entry.ownerRole}</strong>
+                                    {entry.signerUserId ? <p className="text-xs text-gray-600 mt-1">{entry.signerUserId}</p> : null}
+                                    {entry.origin ? <p className="text-xs text-gray-600 mt-1">{entry.origin}</p> : null}
+                                    <p className="text-xs text-gray-500 mt-1">{new Date(entry.timestamp).toLocaleDateString()}</p>
+                                  </div>
+                                </Popup>
+                              </Marker>
+                            );
+                          })}
+                          {routePoints.length > 1 && (
+                            <Polyline positions={routePoints} pathOptions={{ color: "#3b82f6", weight: 3, dashArray: "5, 10" }} />
+                          )}
+                        </MapContainer>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
             </motion.div>
           )}

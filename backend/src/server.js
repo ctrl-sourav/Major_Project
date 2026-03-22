@@ -7,6 +7,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+const ProductLedger = require("./models/ProductLedger");
 const userRoutes = require("./routes/userRoutes");
 const farmerRoutes = require("./routes/farmerRoutes");
 const distributorRoutes = require("./routes/distributorRoutes");
@@ -26,10 +27,17 @@ app.use("/api/admin", authMiddleware, roleMiddleware(["ADMIN"]), adminRoutes);
 
 mongoose
   .connect(process.env.MONGO_URI)
-  .then(() => console.log("MongoDB Connected"))
-  .catch((err) => console.error(err));
+  .then(async () => {
+    try {
+      await ProductLedger.syncIndexes();
+    } catch (error) {
+      console.error("Failed to sync ProductLedger indexes:", error.message);
+    }
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+    console.log("MongoDB Connected");
+    const PORT = process.env.PORT || 5000;
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  })
+  .catch((err) => console.error(err));

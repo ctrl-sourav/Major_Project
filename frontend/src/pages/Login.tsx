@@ -1,13 +1,24 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
-import api from "../services/api";
-import type { Role } from "../types";
-import { Link } from "react-router-dom";
-import { Leaf, Truck, Store, Shield, Copy, Check, Eye, EyeOff, Lock, User, Loader2 } from "lucide-react";
+import {
+  Leaf,
+  Truck,
+  Store,
+  Shield,
+  Copy,
+  Check,
+  Eye,
+  EyeOff,
+  Lock,
+  User,
+  Loader2,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import api from "../services/api";
+import { useAuth } from "../context/useAuth";
+import type { LoginResponse, RegisterResponse, Role } from "../types";
 
 interface RoleOption {
   role: Role;
@@ -61,7 +72,7 @@ const routeMap: Record<Role, string> = {
 };
 
 export default function Login({ defaultMode = "login" }: { defaultMode?: "login" | "register" }) {
-  const { setRole, setUserId, setToken } = useAuth();
+  const { setRole, setUserId, setToken, setPrivateKey } = useAuth();
   const navigate = useNavigate();
 
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
@@ -81,24 +92,25 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
       toast.error("Please enter both User ID and Password");
       return;
     }
-    
+
     setLoading(true);
     try {
-      const response = await api.post("/users/login", {
+      const response = await api.post<LoginResponse>("/users/login", {
         userId: userIdInput.trim(),
         password: passwordInput,
       });
-      
+
       const { token, user } = response.data;
       setToken(token);
       setRole(user.role);
       setUserId(user.userId);
       toast.success(`Welcome back, ${user.role}!`);
-      navigate(routeMap[user.role as Role]);
+      navigate(routeMap[user.role]);
     } catch {
-      // Handled by API interceptor
+      // handled by interceptor
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleRegister = async () => {
@@ -114,25 +126,28 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
       toast.error("Please select a role");
       return;
     }
+
     setLoading(true);
     try {
-      const response = await api.post("/users/register", {
+      const response = await api.post<RegisterResponse>("/users/register", {
         userId: userIdInput.trim(),
         password: passwordInput,
         role: selectedRole,
       });
-      
+
       const { token, user, publicKey, privateKey } = response.data;
       setToken(token);
       setRole(user.role);
       setUserId(user.userId);
+      setPrivateKey(privateKey, user.userId);
       setKeys({ publicKey, privateKey });
-      
-      toast.success("Registration successful! Save your keys securely.");
+
+      toast.success("Registration successful. Your private key has been saved in this browser for reuse.");
     } catch {
-      // handled by API interceptor
+      // handled by interceptor
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const copyToClipboard = async (text: string, type: "public" | "private") => {
@@ -143,12 +158,15 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
   };
 
   const proceedAfterRegister = () => {
-    navigate(routeMap[selectedRole!]);
+    if (!selectedRole) {
+      return;
+    }
+
+    navigate(routeMap[selectedRole]);
   };
 
   return (
     <div className="min-h-screen bg-black flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Darker Background layer with vibrant blur orbs */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
         <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-emerald-600/10 rounded-full blur-[120px]" />
         <div className="absolute bottom-[-20%] right-[-10%] w-[40%] h-[40%] bg-blue-600/10 rounded-full blur-[100px]" />
@@ -171,7 +189,6 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
         transition={{ duration: 0.6 }}
         className="relative z-10 w-full max-w-[520px] pt-12 sm:pt-0"
       >
-        {/* Header */}
         <div className="text-center mb-8">
           <motion.div
             initial={{ scale: 0 }}
@@ -185,13 +202,9 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
           <p className="text-gray-400/80 mt-2 font-medium">Blockchain-powered verification</p>
         </div>
 
-        {/* Glassmorphism Card */}
         <div className="backdrop-blur-2xl bg-white/[0.92] dark:bg-gray-900/40 rounded-3xl shadow-2xl border border-white/40 dark:border-gray-700/50 overflow-hidden relative">
-          
-          {/* Subtle top border glow */}
           <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-white/50 dark:via-gray-500/30 to-transparent" />
 
-          {/* Tab Toggle */}
           <div className="flex bg-gray-200/50 dark:bg-black/40 p-1.5 m-8 mt-6 rounded-xl">
             <button
               onClick={() => {
@@ -225,7 +238,6 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
 
           <div className="px-8 pb-8">
             <AnimatePresence mode="wait">
-              {/* Common Inputs */}
               <motion.div
                 key="inputs"
                 initial={{ opacity: 0 }}
@@ -244,11 +256,19 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
                       value={userIdInput}
                       onChange={(e) => setUserIdInput(e.target.value)}
                       placeholder="Enter your user ID"
-                      className={`w-full pl-11 pr-4 py-3.5 rounded-xl border ${!isUserIdValid ? 'border-red-500 focus:ring-red-500/20' : 'border-gray-200 dark:border-gray-700/50 focus:ring-blue-500/20'} bg-white/50 dark:bg-black/20 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-4 focus:border-blue-500 dark:focus:border-blue-500 outline-none transition-all duration-200`}
+                      className={`w-full pl-11 pr-4 py-3.5 rounded-xl border ${
+                        !isUserIdValid
+                          ? "border-red-500 focus:ring-red-500/20"
+                          : "border-gray-200 dark:border-gray-700/50 focus:ring-blue-500/20"
+                      } bg-white/50 dark:bg-black/20 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-4 focus:border-blue-500 dark:focus:border-blue-500 outline-none transition-all duration-200`}
                     />
                   </div>
                   {!isUserIdValid && (
-                    <motion.p initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} className="text-red-500 text-xs font-medium mt-1.5 ml-1">
+                    <motion.p
+                      initial={{ opacity: 0, y: -5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="text-red-500 text-xs font-medium mt-1.5 ml-1"
+                    >
                       User ID must be at least 4 characters
                     </motion.p>
                   )}
@@ -279,7 +299,6 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
               </motion.div>
             </AnimatePresence>
 
-            {/* Role Selection (Register only) */}
             <AnimatePresence mode="wait">
               {tab === "register" && !keys && (
                 <motion.div
@@ -293,12 +312,12 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
                     Identity Role
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    {roleOptions.map((option, i) => (
+                    {roleOptions.map((option, index) => (
                       <motion.button
                         key={option.role}
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.1 + i * 0.05 }}
+                        transition={{ delay: 0.1 + index * 0.05 }}
                         whileHover={{ scale: 1.03 }}
                         whileTap={{ scale: 0.98 }}
                         onClick={() => setSelectedRole(option.role)}
@@ -332,25 +351,31 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
               )}
             </AnimatePresence>
 
-            {/* Action Button */}
             {!keys && (
               <button
                 onClick={tab === "login" ? handleLogin : handleRegister}
-                disabled={loading || !userIdInput.trim() || !passwordInput.trim() || (tab === "register" && !selectedRole) || !isUserIdValid}
+                disabled={
+                  loading ||
+                  !userIdInput.trim() ||
+                  !passwordInput.trim() ||
+                  (tab === "register" && !selectedRole) ||
+                  !isUserIdValid
+                }
                 className="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white rounded-xl font-bold tracking-wide transition-all shadow-lg shadow-emerald-500/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {loading ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
-                    {tab === "login" ? "Authenticating..." : "Mining Blockchain Keys..."}
+                    {tab === "login" ? "Authenticating..." : "Generating Keys..."}
                   </>
+                ) : tab === "login" ? (
+                  "Sign In Securely"
                 ) : (
-                  tab === "login" ? "Sign In Securely" : "Register & Generate Keys"
+                  "Register & Generate Keys"
                 )}
               </button>
             )}
 
-            {/* Keys Display (Register Success) */}
             <AnimatePresence>
               {keys && (
                 <motion.div
@@ -361,11 +386,10 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
                 >
                   <div className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 rounded-xl">
                     <p className="text-sm font-semibold text-amber-800 dark:text-amber-300 leading-relaxed">
-                      Save your private key securely! You will need it to cryptographically sign blockchain transactions.
+                      Save your private key securely. It is required when you sign ledger updates, and this app also stores it in your browser for reuse.
                     </p>
                   </div>
 
-                  {/* Public Key */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
@@ -384,7 +408,6 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
                     </pre>
                   </div>
 
-                  {/* Private Key */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
@@ -408,7 +431,7 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
                       </div>
                     </div>
                     <pre className="p-3 bg-gray-100/80 dark:bg-black/40 rounded-xl text-xs text-gray-700 dark:text-gray-300 overflow-x-auto max-h-24 overflow-y-auto font-mono select-all border border-gray-200 dark:border-gray-800/50 custom-scrollbar">
-                      {showPrivateKey ? keys.privateKey : "•••••••••••••••••••••••••••••••••••••••••••••"}
+                      {showPrivateKey ? keys.privateKey : "••••••••••••••••••••••••••••••••••••••••••••"}
                     </pre>
                   </div>
 
@@ -424,9 +447,8 @@ export default function Login({ defaultMode = "login" }: { defaultMode?: "login"
           </div>
         </div>
 
-        {/* Footer */}
         <p className="text-center text-gray-500/80 dark:text-gray-500 text-sm mt-8 font-medium">
-          AgriTrace &mdash; High Integrity Ledger
+          AgriTrace - High Integrity Ledger
         </p>
       </motion.div>
     </div>

@@ -2,27 +2,24 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import DashboardLayout from "./layouts/DashboardLayout";
+import "./lib/leaflet";
 
-// Public Pages
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import ConsumerVerify from "./pages/ConsumerVerify";
 import ScanPage from "./pages/ScanPage";
-
-// Authenticated Dashboards
 import FarmerDashboard from "./pages/FarmerDashboard";
 import FarmerAddProduct from "./pages/FarmerAddProduct";
 import DistributorDashboard from "./pages/DistributorDashboard";
 import RetailerDashboard from "./pages/RetailerDashboard";
 import AdminPage from "./pages/AdminPage";
-import ProductDetail from "./pages/ProductDetail"; // Shared role-aware viewer & editor
+import ProductDetail from "./pages/ProductDetail";
 
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          {/* Public Routes */}
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login defaultMode="login" />} />
           <Route path="/register" element={<Login defaultMode="register" />} />
@@ -30,11 +27,7 @@ export default function App() {
           <Route path="/verify" element={<ConsumerVerify />} />
           <Route path="/verify/:productId" element={<ConsumerVerify />} />
 
-          {/* Farmer Routes (Phase 5 Refactored) */}
-          <Route
-            path="/farmer"
-            element={<Navigate to="/farmer/dashboard" replace />}
-          />
+          <Route path="/farmer" element={<Navigate to="/farmer/dashboard" replace />} />
           <Route
             path="/farmer/dashboard"
             element={
@@ -66,11 +59,7 @@ export default function App() {
             }
           />
 
-          {/* Distributor Routes (Phase 5 Refactored) */}
-          <Route
-            path="/distributor"
-            element={<Navigate to="/distributor/dashboard" replace />}
-          />
+          <Route path="/distributor" element={<Navigate to="/distributor/dashboard" replace />} />
           <Route
             path="/distributor/dashboard"
             element={
@@ -92,11 +81,7 @@ export default function App() {
             }
           />
 
-          {/* Retailer Routes (Phase 5 Refactored) */}
-          <Route
-            path="/retailer"
-            element={<Navigate to="/retailer/dashboard" replace />}
-          />
+          <Route path="/retailer" element={<Navigate to="/retailer/dashboard" replace />} />
           <Route
             path="/retailer/dashboard"
             element={
@@ -118,7 +103,6 @@ export default function App() {
             }
           />
 
-          {/* Admin Routes */}
           <Route
             path="/admin"
             element={

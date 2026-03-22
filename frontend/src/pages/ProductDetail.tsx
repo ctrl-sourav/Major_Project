@@ -1,24 +1,23 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
-import api from "../services/api";
-import { useAuth } from "../context/AuthContext";
-import type { VerifyResponse, LedgerEntry, UpdateResponse } from "../types";
+import html2canvas from "html2canvas";
+import jsPDF from "jspdf";
+import { MapContainer, TileLayer, Marker, Popup, Polyline } from "react-leaflet";
 import {
   Shield,
   CheckCircle,
   XCircle,
   ArrowDown,
   ArrowLeft,
-  Truck,
-  DollarSign,
   Map as MapIcon,
-  Download
+  Download,
+  KeyRound,
 } from "lucide-react";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
-import { MapContainer, TileLayer, Marker, Popup, Polyline } from "react-leaflet";
+import api from "../services/api";
+import { useAuth } from "../context/useAuth";
+import type { VerifyResponse, LedgerEntry, UpdateResponse } from "../types";
 
 const roleCoords: Record<string, [number, number]> = {
   FARMER: [30.9009, 75.8572],
@@ -29,85 +28,117 @@ const roleCoords: Record<string, [number, number]> = {
 
 function getRoleBadgeBg(role: string): string {
   switch (role) {
-    case "FARMER": return "bg-emerald-600";
-    case "DISTRIBUTOR": return "bg-blue-600";
-    case "RETAILER": return "bg-purple-600";
-    default: return "bg-gray-600";
+    case "FARMER":
+      return "bg-emerald-600";
+    case "DISTRIBUTOR":
+      return "bg-blue-600";
+    case "RETAILER":
+      return "bg-purple-600";
+    default:
+      return "bg-gray-600";
   }
 }
 
 export default function ProductDetail() {
   const { id } = useParams();
-  const { role } = useAuth();
-  
+  const { role, privateKey, setPrivateKey } = useAuth();
+
   const [data, setData] = useState<VerifyResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [generatingPDF, setGeneratingPDF] = useState(false);
-
-  // Form states for roles
-  const [privateKey, setPrivateKey] = useState("");
+  const [localPrivateKey, setLocalPrivateKey] = useState(privateKey || "");
   const [transportInfo, setTransportInfo] = useState("");
+  const [quantityReceived, setQuantityReceived] = useState("");
   const [currentPrice, setCurrentPrice] = useState("");
   const [markSold, setMarkSold] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchProduct = async () => {
+  useEffect(() => {
+    setLocalPrivateKey(privateKey || "");
+  }, [privateKey]);
+
+  const fetchProduct = useCallback(async () => {
+    if (!id) {
+      setData(null);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
     try {
       const response = await api.get<VerifyResponse>(`/verify/${id}`);
       setData(response.data);
     } catch {
+      setData(null);
       toast.error("Product not found on ledger");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-  };
+  }, [id]);
 
   useEffect(() => {
-    fetchProduct();
-  }, [id]);
+    void fetchProduct();
+  }, [fetchProduct]);
+
+  const syncPrivateKey = (value: string) => {
+    setLocalPrivateKey(value);
+    setPrivateKey(value || null);
+  };
 
   const handleDistributorUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!id) return;
+
     setSubmitting(true);
     try {
       await api.post<UpdateResponse>("/distributor/update", {
         productId: id,
         transportInfo,
-        privateKey,
+        quantityReceived: Number(quantityReceived),
+        privateKey: localPrivateKey,
       });
-      toast.success("Chain extended! Transport recorded on ledger.");
+      toast.success("Transport step signed and appended to the ledger.");
       setTransportInfo("");
-      setPrivateKey("");
-      fetchProduct(); // refresh timeline
+      setQuantityReceived("");
+      await fetchProduct();
     } catch {
-      toast.error("Failed to append to ledger.");
+      // handled by interceptor
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
   };
 
   const handleRetailerUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!id) return;
+
     setSubmitting(true);
     try {
       await api.post<UpdateResponse>("/retailer/update-price", {
         productId: id,
         currentPrice: Number(currentPrice),
         markSold,
-        privateKey,
+        privateKey: localPrivateKey,
       });
-      toast.success("Retail price locked and marked on ledger!");
+      toast.success("Retail block signed and appended to the ledger.");
       setCurrentPrice("");
-      setPrivateKey("");
-      fetchProduct(); // refresh timeline
+      setMarkSold(false);
+      await fetchProduct();
     } catch {
-      toast.error("Failed to append to ledger.");
+      // handled by interceptor
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
   };
 
   const downloadPDF = async () => {
     setGeneratingPDF(true);
     const element = document.getElementById("certificate-content");
-    if (!element) return;
+    if (!element || !id) {
+      setGeneratingPDF(false);
+      return;
+    }
+
     try {
       const canvas = await html2canvas(element, { scale: 2, useCORS: true });
       const imgData = canvas.toDataURL("image/png");
@@ -116,10 +147,11 @@ export default function ProductDetail() {
       const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
       pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
       pdf.save(`AgriTrace_${id}_Audit.pdf`);
-    } catch (err) {
-      console.error(err);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setGeneratingPDF(false);
     }
-    setGeneratingPDF(false);
   };
 
   const getDashboardPath = () => {
@@ -151,9 +183,9 @@ export default function ProductDetail() {
     );
   }
 
-  const routePoints = data.history?.map((h) => roleCoords[h.ownerRole] || roleCoords["ADMIN"]) || [];
-  const latestEntry = data.history?.[data.history.length - 1];
-  const isChainComplete = latestEntry?.ownerRole === "RETAILER" && latestEntry?.currentPrice;
+  const routePoints = data.history.map((entry) => roleCoords[entry.ownerRole] || roleCoords.ADMIN);
+  const latestEntry = data.history[data.history.length - 1];
+  const isChainComplete = latestEntry?.ownerRole === "RETAILER" && latestEntry?.markSold === true;
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-12">
@@ -211,145 +243,159 @@ export default function ProductDetail() {
           </div>
         </div>
 
-        {data.history && data.history.length > 0 && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
-            {/* Timeline */}
-            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6">
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-2 tracking-tight">
-                <Shield className="w-5 h-5 text-blue-500" /> Audit Trail
-              </h3>
-              <div className="space-y-4">
-                {data.history.map((entry: LedgerEntry, index: number) => (
-                  <div key={entry._id || index}>
-                    <div className="p-4 rounded-xl border border-gray-100 dark:border-gray-800 shadow-sm">
-                      <div className="flex items-center gap-3 mb-3">
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold ${getRoleBadgeBg(entry.ownerRole)} shadow-md`}>
-                          {index + 1}
-                        </div>
-                        <div>
-                          <h4 className="font-bold text-gray-900 dark:text-white text-sm">
-                            {entry.ownerRole}
-                          </h4>
-                          <p className="text-xs font-medium text-gray-500">
-                            {new Date(entry.timestamp).toLocaleString()}
-                          </p>
-                        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6">
+            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-2 tracking-tight">
+              <Shield className="w-5 h-5 text-blue-500" /> Audit Trail
+            </h3>
+            <div className="space-y-4">
+              {data.history.map((entry: LedgerEntry, index: number) => (
+                <div key={entry._id || index}>
+                  <div className="p-4 rounded-xl border border-gray-100 dark:border-gray-800 shadow-sm">
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold ${getRoleBadgeBg(entry.ownerRole)} shadow-md`}>
+                        {index + 1}
                       </div>
-                      <div className="space-y-1 ml-11">
-                        {entry.origin && <p className="text-sm">Origin: {entry.origin}</p>}
-                        {entry.currentPrice ? <p className="text-sm font-bold text-purple-600">Retail Price: &#8377;{entry.currentPrice}</p> : null}
-                        <div className="mt-2 bg-gray-50 dark:bg-gray-950 p-2 rounded max-w-full overflow-hidden">
-                          <p className="text-[10px] uppercase font-bold text-gray-500 mb-0.5">SHA-256 Hash</p>
-                          <p className="text-xs font-mono text-gray-700 dark:text-gray-400 truncate">{entry.currentHash}</p>
-                        </div>
+                      <div>
+                        <h4 className="font-bold text-gray-900 dark:text-white text-sm">
+                          {entry.ownerRole}
+                        </h4>
+                        <p className="text-xs font-medium text-gray-500">
+                          {new Date(entry.timestamp).toLocaleString()}
+                        </p>
                       </div>
                     </div>
-                    {index < data.history!.length - 1 && (
-                      <div className="flex justify-center -my-2 relative z-10">
-                        <ArrowDown className="w-4 h-4 text-gray-400 bg-white dark:bg-gray-900 rounded-full" />
+                    <div className="space-y-1 ml-11">
+                      {entry.productName && <p className="text-sm">Product: {entry.productName}</p>}
+                      {entry.origin && <p className="text-sm">Origin: {entry.origin}</p>}
+                      {entry.quantity != null && <p className="text-sm">Quantity: {entry.quantity}</p>}
+                      {entry.transportInfo && <p className="text-sm">Transport: {entry.transportInfo}</p>}
+                      {entry.quantityReceived != null && <p className="text-sm">Quantity Received: {entry.quantityReceived}</p>}
+                      {entry.currentPrice != null && <p className="text-sm font-bold text-purple-600">Retail Price: ₹{entry.currentPrice}</p>}
+                      {entry.markSold != null && <p className="text-sm">Marked Sold: {entry.markSold ? "Yes" : "No"}</p>}
+                      {entry.signerUserId && <p className="text-xs text-gray-500">Signed by: {entry.signerUserId}</p>}
+                      <div className="mt-2 bg-gray-50 dark:bg-gray-950 p-2 rounded max-w-full overflow-hidden">
+                        <p className="text-[10px] uppercase font-bold text-gray-500 mb-0.5">SHA-256 Hash</p>
+                        <p className="text-xs font-mono text-gray-700 dark:text-gray-400 break-all">{entry.currentHash}</p>
                       </div>
-                    )}
+                    </div>
                   </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Geo Map */}
-            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden min-h-[400px] flex flex-col">
-              <div className="p-5 border-b border-gray-200 dark:border-gray-800">
-                <h3 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight flex items-center gap-2">
-                  <MapIcon className="w-5 h-5 text-emerald-500" /> Route Overview
-                </h3>
-              </div>
-              <div className="flex-1 w-full bg-gray-100 dark:bg-gray-800 relative z-0 min-h-[350px]">
-                {routePoints.length > 0 && (
-                  <MapContainer center={routePoints[routePoints.length - 1]} zoom={5} scrollWheelZoom={false} className="w-full h-full absolute inset-0">
-                    <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-                    {data.history.map((entry, idx) => (
-                      <Marker position={roleCoords[entry.ownerRole] || roleCoords["ADMIN"]} key={`marker-${idx}`}>
-                        <Popup><strong>{entry.ownerRole}</strong></Popup>
-                      </Marker>
-                    ))}
-                    {routePoints.length > 1 && (
-                      <Polyline positions={routePoints} pathOptions={{ color: '#3b82f6', weight: 4 }} />
-                    )}
-                  </MapContainer>
-                )}
-              </div>
+                  {index < data.history.length - 1 && (
+                    <div className="flex justify-center -my-2 relative z-10">
+                      <ArrowDown className="w-4 h-4 text-gray-400 bg-white dark:bg-gray-900 rounded-full" />
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
-        )}
+
+          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden min-h-[400px] flex flex-col">
+            <div className="p-5 border-b border-gray-200 dark:border-gray-800">
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight flex items-center gap-2">
+                <MapIcon className="w-5 h-5 text-emerald-500" /> Route Overview
+              </h3>
+            </div>
+            <div className="flex-1 w-full bg-gray-100 dark:bg-gray-800 relative z-0 min-h-[350px]">
+              {routePoints.length > 0 && (
+                <MapContainer center={routePoints[routePoints.length - 1]} zoom={5} scrollWheelZoom={false} className="w-full h-full absolute inset-0">
+                  <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                  {data.history.map((entry, index) => (
+                    <Marker position={roleCoords[entry.ownerRole] || roleCoords.ADMIN} key={`marker-${index}`}>
+                      <Popup>
+                        <strong>{entry.ownerRole}</strong>
+                        {entry.signerUserId ? <p>{entry.signerUserId}</p> : null}
+                      </Popup>
+                    </Marker>
+                  ))}
+                  {routePoints.length > 1 && (
+                    <Polyline positions={routePoints} pathOptions={{ color: "#3b82f6", weight: 4 }} />
+                  )}
+                </MapContainer>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* Action Forms based on Role */}
       <AnimatePresence>
-        {role === "DISTRIBUTOR" && !isChainComplete && (
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="bg-white dark:bg-gray-900 rounded-2xl border border-blue-200 dark:border-blue-900 shadow-lg overflow-hidden mt-8">
-            <div className="p-6 bg-blue-50 dark:bg-blue-900/20 border-b border-blue-100 dark:border-blue-800">
-              <h3 className="text-lg font-bold text-blue-900 dark:text-blue-100 flex items-center gap-2"><Truck className="w-5 h-5"/> Extend Supply Chain</h3>
+        {(role === "DISTRIBUTOR" || role === "RETAILER") && !isChainComplete && (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-lg overflow-hidden mt-8">
+            <div className="p-6 bg-gray-50 dark:bg-gray-800/30 border-b border-gray-100 dark:border-gray-800">
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                <KeyRound className="w-5 h-5" />
+                Sign Next Supply Chain Step
+              </h3>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                The private key below is reused from your browser storage and can be replaced if needed.
+              </p>
             </div>
-            <form onSubmit={handleDistributorUpdate} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Transport & Location Details</label>
-                <textarea
-                  value={transportInfo}
-                  onChange={(e) => setTransportInfo(e.target.value)}
-                  required rows={2}
-                  placeholder="e.g., Arrived at Mumbai central storage facility..."
-                  className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Private Key Signature</label>
-                <textarea
-                  value={privateKey}
-                  onChange={(e) => setPrivateKey(e.target.value)}
-                  required rows={2}
-                  placeholder="Paste PEM format..."
-                  className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-mono text-xs text-gray-900 dark:text-white"
-                />
-              </div>
-              <button type="submit" disabled={submitting} className="w-full py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 disabled:opacity-50">
-                {submitting ? "Signing Block..." : "Record Transport Hash"}
-              </button>
-            </form>
-          </motion.div>
-        )}
 
-        {role === "RETAILER" && !isChainComplete && (
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="bg-white dark:bg-gray-900 rounded-2xl border border-purple-200 dark:border-purple-900 shadow-lg overflow-hidden mt-8">
-            <div className="p-6 bg-purple-50 dark:bg-purple-900/20 border-b border-purple-100 dark:border-purple-800">
-              <h3 className="text-lg font-bold text-purple-900 dark:text-purple-100 flex items-center gap-2"><DollarSign className="w-5 h-5"/> Set Final Retail Constraints</h3>
+            <div className="p-6 border-b border-gray-100 dark:border-gray-800">
+              <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Private Key</label>
+              <textarea
+                value={localPrivateKey}
+                onChange={(e) => syncPrivateKey(e.target.value)}
+                required
+                rows={4}
+                placeholder="Paste PEM format..."
+                className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-mono text-xs text-gray-900 dark:text-white"
+              />
             </div>
-            <form onSubmit={handleRetailerUpdate} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Retail Price (&#8377;)</label>
-                <input
-                  type="number"
-                  value={currentPrice}
-                  onChange={(e) => setCurrentPrice(e.target.value)}
-                  required
-                  placeholder="e.g., 650"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white"
-                />
-              </div>
-              <label className="flex items-center gap-3 p-4 bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 cursor-pointer">
-                <input type="checkbox" checked={markSold} onChange={(e) => setMarkSold(e.target.checked)} className="w-4 h-4 text-purple-600" />
-                <span className="text-sm font-bold text-gray-700 dark:text-gray-300">Mark Product as Sold Out</span>
-              </label>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Private Key Signature</label>
-                <textarea
-                  value={privateKey}
-                  onChange={(e) => setPrivateKey(e.target.value)}
-                  required rows={2}
-                  className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-mono text-xs text-gray-900 dark:text-white"
-                />
-              </div>
-              <button type="submit" disabled={submitting} className="w-full py-3 bg-purple-600 text-white rounded-xl font-bold hover:bg-purple-700 disabled:opacity-50">
-                {submitting ? "Signing Block..." : "Lock Chain & Update Ledger"}
-              </button>
-            </form>
+
+            {role === "DISTRIBUTOR" && (
+              <form onSubmit={handleDistributorUpdate} className="p-6 space-y-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Transport & Location Details</label>
+                  <textarea
+                    value={transportInfo}
+                    onChange={(e) => setTransportInfo(e.target.value)}
+                    required
+                    rows={3}
+                    placeholder="e.g., Arrived at central cold storage facility..."
+                    className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Quantity Received</label>
+                  <input
+                    type="number"
+                    value={quantityReceived}
+                    onChange={(e) => setQuantityReceived(e.target.value)}
+                    required
+                    min="1"
+                    placeholder="e.g., 100"
+                    className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white"
+                  />
+                </div>
+                <button type="submit" disabled={submitting} className="w-full py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 disabled:opacity-50">
+                  {submitting ? "Signing Block..." : "Record Transport Hash"}
+                </button>
+              </form>
+            )}
+
+            {role === "RETAILER" && (
+              <form onSubmit={handleRetailerUpdate} className="p-6 space-y-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Retail Price (₹)</label>
+                  <input
+                    type="number"
+                    value={currentPrice}
+                    onChange={(e) => setCurrentPrice(e.target.value)}
+                    required
+                    placeholder="e.g., 650"
+                    className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white"
+                  />
+                </div>
+                <label className="flex items-center gap-3 p-4 bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 cursor-pointer">
+                  <input type="checkbox" checked={markSold} onChange={(e) => setMarkSold(e.target.checked)} className="w-4 h-4 text-purple-600" />
+                  <span className="text-sm font-bold text-gray-700 dark:text-gray-300">Mark Product as Sold</span>
+                </label>
+                <button type="submit" disabled={submitting} className="w-full py-3 bg-purple-600 text-white rounded-xl font-bold hover:bg-purple-700 disabled:opacity-50">
+                  {submitting ? "Signing Block..." : "Lock Chain & Update Ledger"}
+                </button>
+              </form>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

@@ -13,7 +13,12 @@ export interface LedgerEntry {
   productId: string;
   productName?: string;
   origin?: string;
+  quantity?: number;
   ownerRole: "FARMER" | "DISTRIBUTOR" | "RETAILER";
+  signerUserId?: string;
+  transportInfo?: string;
+  quantityReceived?: number;
+  markSold?: boolean;
   basePrice?: number;
   currentPrice?: number;
   previousHash: string;
@@ -26,6 +31,7 @@ export interface ProductSummary {
   productId: string;
   productName: string;
   origin: string;
+  quantity: number;
   basePrice: number;
   currentPrice: number | null;
   lastOwner: string;
@@ -35,8 +41,22 @@ export interface ProductSummary {
 
 export interface RegisterResponse {
   message: string;
+  token: string;
   publicKey: string;
   privateKey: string;
+  user: {
+    userId: string;
+    role: Role;
+  };
+}
+
+export interface LoginResponse {
+  message: string;
+  token: string;
+  user: {
+    userId: string;
+    role: Role;
+  };
 }
 
 export interface AddProductResponse {

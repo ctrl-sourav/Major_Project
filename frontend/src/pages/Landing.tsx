@@ -1,12 +1,12 @@
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { motion, useScroll, useTransform } from "framer-motion";
-import { useAuth } from "../context/AuthContext";
 import { Shield, Search, ArrowRight, Activity, Leaf, Truck, Store, QrCode } from "lucide-react";
-import { useRef } from "react";
+import { useAuth } from "../context/useAuth";
 
 export default function Landing() {
   const { role } = useAuth();
-  
+
   const partnerLink = role ? `/${role.toLowerCase()}` : "/login";
   const partnerText = role ? "Dashboard" : "Partner Portal";
 
@@ -27,7 +27,7 @@ export default function Landing() {
       icon: Leaf,
       color: "text-emerald-500",
       bg: "bg-emerald-500/10",
-      border: "border-emerald-500/20"
+      border: "border-emerald-500/20",
     },
     {
       role: "Distributor",
@@ -36,7 +36,7 @@ export default function Landing() {
       icon: Truck,
       color: "text-blue-500",
       bg: "bg-blue-500/10",
-      border: "border-blue-500/20"
+      border: "border-blue-500/20",
     },
     {
       role: "Retailer",
@@ -45,7 +45,7 @@ export default function Landing() {
       icon: Store,
       color: "text-purple-500",
       bg: "bg-purple-500/10",
-      border: "border-purple-500/20"
+      border: "border-purple-500/20",
     },
     {
       role: "Consumer",
@@ -54,20 +54,18 @@ export default function Landing() {
       icon: QrCode,
       color: "text-amber-500",
       bg: "bg-amber-500/10",
-      border: "border-amber-500/20"
-    }
+      border: "border-amber-500/20",
+    },
   ];
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-[#0A0A0A] overflow-hidden font-sans selection:bg-blue-500/30">
-      {/* Dynamic Background */}
       <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
         <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-500/10 dark:bg-blue-600/15 rounded-full blur-[100px]" />
         <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-emerald-500/10 dark:bg-emerald-600/15 rounded-full blur-[120px]" />
         <div className="absolute top-[30%] right-[10%] w-[30%] h-[30%] bg-purple-500/10 dark:bg-purple-600/10 rounded-full blur-[80px]" />
       </div>
 
-      {/* Navbar */}
       <nav className="relative z-10 w-full bg-white/70 dark:bg-black/40 backdrop-blur-xl border-b border-gray-200 dark:border-white/5 sticky top-0">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -103,7 +101,6 @@ export default function Landing() {
         </div>
       </nav>
 
-      {/* Hero Section */}
       <main className="relative z-10">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 pt-20 pb-24 sm:pt-32 sm:pb-32 lg:pt-36 flex flex-col items-center text-center">
           <motion.div
@@ -160,7 +157,6 @@ export default function Landing() {
           </motion.div>
         </div>
 
-        {/* Feature Timeline Section */}
         <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24 sm:py-32 relative" ref={timelineRef}>
           <div className="text-center mb-20">
             <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 dark:text-white tracking-tight">Supply Chain Timeline</h2>
@@ -168,30 +164,28 @@ export default function Landing() {
           </div>
 
           <div className="relative max-w-5xl mx-auto">
-            {/* Desktop Horizontal Line */}
             <div className="hidden lg:block absolute top-1/2 left-[10%] right-[10%] h-1 bg-gray-200 dark:bg-gray-800 -translate-y-1/2 rounded-full overflow-hidden">
               <motion.div className="h-full bg-gradient-to-r from-emerald-500 via-blue-500 to-purple-500" style={{ width: lineWidth }} />
             </div>
 
-            {/* Mobile Vertical Line */}
             <div className="block lg:hidden absolute top-[10%] bottom-[10%] left-[28px] w-1 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden">
               <motion.div className="w-full bg-gradient-to-b from-emerald-500 via-blue-500 to-purple-500" style={{ height: lineHeight }} />
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-12 lg:gap-6 relative z-10">
-              {journeySteps.map((step, i) => (
+              {journeySteps.map((step, index) => (
                 <motion.div
                   key={step.role}
                   initial={{ opacity: 0, y: 30 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: "-100px" }}
-                  transition={{ delay: i * 0.2, type: "spring", stiffness: 100 }}
+                  transition={{ delay: index * 0.2, type: "spring", stiffness: 100 }}
                   className="relative flex flex-row lg:flex-col items-start lg:items-center gap-6 lg:gap-8 group"
                 >
                   <div className={`w-14 h-14 sm:w-16 sm:h-16 shrink-0 rounded-2xl ${step.bg} border ${step.border} backdrop-blur-xl flex items-center justify-center shadow-xl transition-transform duration-300 group-hover:scale-110 z-10 bg-white/80 dark:bg-[#0A0A0A]/80`}>
                     <step.icon className={`w-6 h-6 sm:w-8 sm:h-8 ${step.color}`} strokeWidth={2.5} />
                   </div>
-                  
+
                   <div className="flex-1 lg:text-center pt-2 lg:pt-0">
                     <span className={`text-[11px] font-bold uppercase tracking-wider ${step.color} mb-2 block`}>
                       {step.role}
@@ -209,8 +203,7 @@ export default function Landing() {
           </div>
         </div>
       </main>
-      
-      {/* Footer */}
+
       <footer className="relative z-10 border-t border-gray-200 dark:border-white/5 bg-white/50 dark:bg-black/20 backdrop-blur-lg">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 py-8 flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
